@@ -1,4 +1,4 @@
-name: Deploy to App Stores
+name: Eye Cross-Platform Build
 
 on:
   push:
@@ -20,7 +20,10 @@ env:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-13
+    defaults:
+      run:
+        working-directory: .
 
     steps:
     - name: Checkout code
@@ -36,19 +39,27 @@ jobs:
       run: flutter pub get
 
     - name: Build iOS
-      if: contains(fromJSON('["main", "all"]'), github.ref_name) && inputs.platform == 'all' || inputs.platform == 'ios'
+      if: inputs.platform == 'all' || inputs.platform == 'ios'
       env:
         MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
         APPSTORE_CONNECT_KEY_ID: ${{ secrets.APPSTORE_CONNECT_KEY_ID }}
         APPSTORE_CONNECT_ISSUER_ID: ${{ secrets.APPSTORE_CONNECT_ISSUER_ID }}
+        APPSTORE_CONNECT_KEY: ${{ secrets.APPSTORE_CONNECT_KEY }}
       run: |
         cd ios
-        # Use fastlane match for code signing
         bundle install
         bundle exec fastlane ios deploy
 
+    - name: Upload iOS IPA as artifact
+      if: inputs.platform == 'all' || inputs.platform == 'ios'
+      uses: actions/upload-artifact@v4
+      with:
+        name: Eye-iOS-IPA
+        path: ios/build/ios/ipa/*.ipa
+        retention-days: 30
+
     - name: Build Android
-      if: contains(fromJSON('["main", "all"]'), github.ref_name) && inputs.platform == 'all' || inputs.platform == 'android'
+      if: inputs.platform == 'all' || inputs.platform == 'android'
       uses: reactivecircus/android-emulator-runner@v2
       with:
         api-level: 30
@@ -56,7 +67,15 @@ jobs:
         arch: x86_64
         script: |
           flutter build appbundle --release
-          fastlane android deploy_production
+          fastlane android deploy
+
+    - name: Upload Android AAB as artifact
+      if: inputs.platform == 'all' || inputs.platform == 'android'
+      uses: actions/upload-artifact@v4
+      with:
+        name: Eye-Android-AAB
+        path: build/app/outputs/bundle/release/*.aab
+        retention-days: 30
 
     - name: Notify success
       run: |
